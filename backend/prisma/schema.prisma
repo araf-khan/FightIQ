@@ -1,0 +1,153 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  username       String    @unique
+  avatar         String?
+  totalPoints    Int       @default(0)
+  correctPicks   Int       @default(0)
+  totalPicks     Int       @default(0)
+  winPercentage  Float     @default(0)
+  globalRank     Int?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  // Existing relations
+  predictions Prediction[]
+
+  // Friendship relations
+  friendships         Friendship[] @relation("UserFriendships")
+  friendOf            Friendship[] @relation("FriendOf")
+  sentFriendRequests  FriendRequest[] @relation("SentFriendRequests")
+  receivedFriendRequests FriendRequest[] @relation("ReceivedFriendRequests")
+
+  // League relations - ADDED THIS MISSING RELATION
+  leagueMemberships UserLeague[]
+
+  @@map("users")
+}
+
+model UFCEvent {
+  id          String   @id @default(cuid())
+  name        String
+  date        DateTime
+  location    String
+  poster      String?
+  isCompleted Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  
+  fights Fight[]
+
+  @@map("ufc_events")
+}
+
+model Fight {
+  id            String   @id @default(cuid())
+  eventId       String
+  fighter1Name  String
+  fighter2Name  String
+  fighter1Odds  Float?
+  fighter2Odds  Float?
+  weightClass   String?
+  isMainEvent   Boolean  @default(false)
+  fightOrder    Int      // 1 = main event, higher numbers = earlier fights
+  result        String?  // "fighter1", "fighter2", "draw", "no_contest"
+  method        String?  // "KO", "TKO", "Submission", "Decision", etc.
+  round         Int?
+  time          String?  // "4:20" format
+  isCompleted   Boolean  @default(false)
+  
+  event       UFCEvent     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  predictions Prediction[]
+
+  @@map("fights")
+}
+
+model Prediction {
+  id          String   @id @default(cuid())
+  userId      String
+  fightId     String
+  prediction  String   // "fighter1" or "fighter2"
+  confidence  Int      // 1-5 scale
+  points      Int?     // Points earned (calculated after fight)
+  createdAt   DateTime @default(now())
+  
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fight Fight @relation(fields: [fightId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, fightId]) // User can only predict once per fight
+  @@map("predictions")
+}
+
+model Friendship {
+  id        String   @id @default(cuid())
+  userId    String
+  friendId  String
+  status    String   @default("pending") // pending, accepted, blocked
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user   User @relation("UserFriendships", fields: [userId], references: [id], onDelete: Cascade)
+  friend User @relation("FriendOf", fields: [friendId], references: [id], onDelete: Cascade)
+
+  // Ensure unique friendships
+  @@unique([userId, friendId])
+  @@map("friendships")
+}
+
+model FriendRequest {
+  id         String   @id @default(cuid())
+  senderId   String
+  receiverId String
+  status     String   @default("PENDING") // PENDING, ACCEPTED, DECLINED
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Relations
+  sender   User @relation("SentFriendRequests", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User @relation("ReceivedFriendRequests", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  // Ensure unique requests
+  @@unique([senderId, receiverId])
+  @@map("friend_requests")
+}
+
+model League {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  isPrivate   Boolean  @default(false)
+  inviteCode  String?  @unique
+  createdById String
+  createdAt   DateTime @default(now())
+  
+  members UserLeague[]
+
+  @@map("leagues")
+}
+
+model UserLeague {
+  id       String @id @default(cuid())
+  userId   String
+  leagueId String
+  role     String @default("member") // "admin", "member"
+  joinedAt DateTime @default(now())
+  
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  league League @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, leagueId])
+  @@map("user_leagues")
+}
